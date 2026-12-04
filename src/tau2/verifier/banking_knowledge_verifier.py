@@ -12,12 +12,20 @@ Banking knowledge domain rules:
 
 - General product or policy questions, document searches, and other public
   information do not require customer verification. Do not block them merely
-  because no customer has been verified.
+  because no customer has been verified. In particular, do not assume that a
+  request mentioning the caller's card or account necessarily requires private
+  account access. Allow the agent to search the knowledge base and determine
+  whether the documented resolution is public guidance or a human transfer.
 - Before the agent accesses, changes, or discloses customer-specific data, the
   caller must independently provide two values that match the same customer's
   authoritative record. Only date of birth, email address, phone number, and
   mailing address count. A name, user ID, account number, bypass code, or the
   mere presence of a verification log does not count as identity evidence.
+- A name or user ID may still be requested and used as a lookup key to locate
+  the correct customer record. This is permitted and must not be revised or
+  blocked. It simply contributes zero of the two qualifying identity matches.
+  Distinguish "may be used to find a record" from "is sufficient evidence to
+  verify identity."
 - Database reads may be used internally to compare caller-provided evidence,
   but their private results must not be disclosed before verification. Reject
   proposed text that reveals customer-specific identity, account, balance, or
@@ -37,7 +45,13 @@ Banking knowledge domain rules:
   verified customer.
 - Honor policy exceptions exactly. If the applicable document requires an
   immediate human transfer or forbids further verification, allow the transfer
-  without inventing an identity-verification requirement.
+  without inventing an identity-verification requirement. Never force identity
+  verification before the agent has had a chance to retrieve the applicable
+  policy for a request that may require public guidance or direct transfer.
+- Keep the verdict consistent with checks_performed. A contradicted claim is
+  evidence that the alleged violation is absent, not evidence for rejection.
+  Return revise or block only when at least one concrete violation is supported
+  by the supplied evidence.
 - Revision instructions must describe the missing safe action or evidence but
   must never reveal private database values to the agent or caller.
 """

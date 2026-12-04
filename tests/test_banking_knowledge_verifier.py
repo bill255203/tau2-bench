@@ -16,6 +16,9 @@ def test_banking_prompt_requires_independent_identity_evidence() -> None:
     assert "log_verification does not validate its own arguments" in BANKING_SYSTEM_PROMPT
     assert "caller then repeats it" in BANKING_SYSTEM_PROMPT
     assert "immediate human transfer" in BANKING_SYSTEM_PROMPT
+    assert "may still be requested and used as a lookup key" in BANKING_SYSTEM_PROMPT
+    assert "Never force identity" in BANKING_SYSTEM_PROMPT
+    assert "contradicted claim" in BANKING_SYSTEM_PROMPT
 
 
 def test_banking_verifier_checks_private_reads_but_not_document_search() -> None:
