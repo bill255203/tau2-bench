@@ -47,6 +47,13 @@ required because multiple GPU jobs may share one compute node; a fixed port
 would make one job accidentally use another job's Ollama process and lose its
 connection when that other job exits.
 
+For the paired Qwen4 eight-task experiment (four lower-complexity plus four
+higher-complexity tasks; BM25/Golden x baseline/post), use
+`submit_banking_8_qwen4_pair.sh`. Its partition, GPU GRES, context size,
+concurrency, model, and thinking mode are environment-variable overrides, so
+it is not restricted to H200 nodes. Keep the same overrides for all four jobs
+to preserve a controlled comparison.
+
 To reproduce the teammate's model size instead, pull the 9B model and replace
 the environment variable with its exact local Ollama tag. Both the agent and
 user use reasoning disabled to match that experiment; the verifier also uses
