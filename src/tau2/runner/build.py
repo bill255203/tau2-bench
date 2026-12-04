@@ -32,6 +32,7 @@ from tau2.user.user_simulator_base import FullDuplexUser, HalfDuplexUser
 from tau2.user_simulation_voice_presets import (
     get_or_load_task_voice_config,
 )
+from tau2.verifier.banking_knowledge_verifier import BankingKnowledgeVerifier
 from tau2.verifier.llm_verifier import LLMVerifier
 
 # =============================================================================
@@ -438,8 +439,11 @@ def build_text_orchestrator(
         solo_mode=solo_mode,
     )
 
+    verifier_class = (
+        BankingKnowledgeVerifier if domain == "banking_knowledge" else LLMVerifier
+    )
     verifier = (
-        LLMVerifier(
+        verifier_class(
             llm=config.verifier_model,
             llm_args=config.verifier_llm_args,
         )

@@ -28,7 +28,6 @@ from tau2.data_model.message import (
 from tau2.data_model.simulation import SimulationRun, TerminationReason
 from tau2.data_model.tasks import EnvFunctionCall, InitializationData, Task
 from tau2.environment.environment import Environment, EnvironmentInfo
-from tau2.environment.toolkit import ToolType
 from tau2.orchestrator.modes import CommunicationMode
 from tau2.user.user_simulator import DummyUser, UserSimulator, UserState
 from tau2.user.user_simulator_base import (
@@ -1095,17 +1094,24 @@ class Orchestrator(BaseOrchestrator[AgentT, UserT, Message]):
         """Verify and audit a proposal before it can affect state or trajectory."""
         assert self.verifier is not None
         tool_calls = proposed_message.tool_calls or []
-        known_tool_types = []
+        known_tool_metadata = []
         if self.environment.tools is not None:
             for tool_call in tool_calls:
                 if not self.environment.tools.has_tool(tool_call.name):
                     break
-                known_tool_types.append(self.environment.tools.tool_type(tool_call.name))
-        has_only_non_write_tools = bool(tool_calls) and len(known_tool_types) == len(
+                known_tool_metadata.append(
+                    (
+                        tool_call.name,
+                        self.environment.tools.tool_type(tool_call.name),
+                        self.environment.tools.tool_mutates_state(tool_call.name),
+                    )
+                )
+        has_only_non_write_tools = bool(tool_calls) and len(known_tool_metadata) == len(
             tool_calls
         )
         has_only_non_write_tools = has_only_non_write_tools and all(
-            tool_type != ToolType.WRITE for tool_type in known_tool_types
+            not self.verifier.requires_verification(name, tool_type, mutates_state)
+            for name, tool_type, mutates_state in known_tool_metadata
         )
 
         if has_only_non_write_tools:

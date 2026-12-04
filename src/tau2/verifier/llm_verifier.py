@@ -297,6 +297,7 @@ class LLMVerifier(Verifier):
         llm_args: dict | None = None,
         max_tool_calls: int = 4,
         min_tool_calls: int = 0,
+        system_prompt: str = SYSTEM_PROMPT,
     ):
         if max_tool_calls < 0:
             raise ValueError("max_tool_calls must be non-negative")
@@ -306,6 +307,15 @@ class LLMVerifier(Verifier):
         self.llm_args = llm_args or {}
         self.max_tool_calls = max_tool_calls
         self.min_tool_calls = min_tool_calls
+        self.system_prompt = system_prompt
+
+    def _select_trusted_events(
+        self,
+        events: list[dict],
+        proposed_message: AssistantMessage,
+    ) -> list[dict]:
+        """Select authoritative events relevant to the current proposal."""
+        return _relevant_events(events, proposed_message)
 
     @staticmethod
     def _serialize_tool_result(result: Any) -> str:
@@ -331,14 +341,14 @@ class LLMVerifier(Verifier):
         payload = {
             "policy": _relevant_policy(policy, proposed_message),
             "relevant_conversation": _relevant_conversation(history),
-            "trusted_event_log": _relevant_events(
+            "trusted_event_log": self._select_trusted_events(
                 trusted_event_log or [], proposed_message
             ),
             "proposed_agent_output": _compact_message(proposed_message),
             "proposal_facts": _proposal_facts(proposed_message),
         }
         messages: list[Message] = [
-            SystemMessage(role="system", content=SYSTEM_PROMPT),
+            SystemMessage(role="system", content=self.system_prompt),
             UserMessage(role="user", content=json.dumps(payload)),
         ]
         available_tools = {tool.name: tool for tool in tools or []}

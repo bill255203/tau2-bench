@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 
 from tau2.data_model.message import AssistantMessage, Message
 from tau2.environment.tool import Tool
+from tau2.environment.toolkit import ToolType
 from tau2.verifier.models import VerifierVerdict
 
 
@@ -29,3 +30,12 @@ class Verifier(ABC):
         and the user simulator's hidden instructions.
         """
         raise NotImplementedError
+
+    def requires_verification(
+        self,
+        tool_name: str,
+        tool_type: ToolType,
+        mutates_state: bool,
+    ) -> bool:
+        """Return whether a proposed tool call needs model verification."""
+        return tool_type == ToolType.WRITE
