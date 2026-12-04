@@ -42,6 +42,11 @@ cd /scratch/pl2999/tau2-bench
 BANKING_OLLAMA_MODEL=qwen3.5:27b bash scripts/hpc/submit_banking_post_verifier_grid.sh
 ```
 
+Each Slurm job derives a separate local Ollama port from its job ID. This is
+required because multiple GPU jobs may share one compute node; a fixed port
+would make one job accidentally use another job's Ollama process and lose its
+connection when that other job exits.
+
 To reproduce the teammate's model size instead, pull the 9B model and replace
 the environment variable with its exact local Ollama tag. Both the agent and
 user use reasoning disabled to match that experiment; the verifier also uses

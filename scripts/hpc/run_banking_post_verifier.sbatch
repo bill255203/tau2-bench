@@ -16,7 +16,8 @@ set -euo pipefail
 
 export PATH=/scratch/pl2999/bin:/scratch/pl2999/ollama/runtime/bin:$PATH
 export OLLAMA_MODELS=/scratch/pl2999/ollama/models
-export OLLAMA_HOST=127.0.0.1:11434
+OLLAMA_PORT="${BANKING_OLLAMA_PORT:-$((20000 + SLURM_JOB_ID % 40000))}"
+export OLLAMA_HOST="127.0.0.1:${OLLAMA_PORT}"
 export OLLAMA_KEEP_ALIVE=-1
 export OLLAMA_CONTEXT_LENGTH=65536
 export OLLAMA_NUM_PARALLEL=2
@@ -24,7 +25,8 @@ export UV_LINK_MODE=copy
 
 BANKING_OLLAMA_MODEL="${BANKING_OLLAMA_MODEL:-qwen3.5:27b}"
 BANKING_LITELLM_MODEL="ollama_chat/${BANKING_OLLAMA_MODEL}"
-LLM_ARGS='{"api_base":"http://127.0.0.1:11434","temperature":0,"num_ctx":65536,"think":false}'
+OLLAMA_API_BASE="http://${OLLAMA_HOST}"
+LLM_ARGS="{\"api_base\":\"${OLLAMA_API_BASE}\",\"temperature\":0,\"num_ctx\":65536,\"think\":false}"
 
 cd /scratch/pl2999/tau2-bench
 mkdir -p /scratch/pl2999/ollama/logs
@@ -33,9 +35,18 @@ ollama serve >"/scratch/pl2999/ollama/logs/ollama-${SLURM_JOB_ID}.out" 2>&1 &
 OLLAMA_PID=$!
 trap 'kill "$OLLAMA_PID" 2>/dev/null || true' EXIT
 
-until curl -sf http://127.0.0.1:11434/api/tags >/dev/null; do
+for _ in $(seq 1 60); do
+  if curl -sf "${OLLAMA_API_BASE}/api/tags" >/dev/null; then
+    break
+  fi
+  if ! kill -0 "$OLLAMA_PID" 2>/dev/null; then
+    echo "Ollama exited before becoming ready; see ollama-${SLURM_JOB_ID}.out" >&2
+    exit 1
+  fi
   sleep 2
 done
+curl -sf "${OLLAMA_API_BASE}/api/tags" >/dev/null
+echo "Ollama ready at ${OLLAMA_API_BASE} for job ${SLURM_JOB_ID}"
 ollama show "$BANKING_OLLAMA_MODEL" >/dev/null
 
 read -r -a TASK_ARRAY <<< "$BANKING_TASK_IDS"
