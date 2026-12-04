@@ -20,12 +20,16 @@ class Verifier(ABC):
         proposed_message: AssistantMessage,
         trusted_event_log: list[dict] | None = None,
         tools: list[Tool] | None = None,
+        available_tool_names: list[str] | None = None,
+        previous_verifier_feedback: dict | None = None,
     ) -> VerifierVerdict:
         """Return a verdict without mutating the conversation or environment.
 
         The verifier gets the domain policy, committed history, an
         orchestrator-built trusted event log, proposal, and optionally isolated
-        read-only tools. It must not receive the task, whose
+        read-only tools. ``available_tool_names`` is non-executable metadata;
+        ``previous_verifier_feedback`` lets a revision remain consistent with
+        the immediately preceding verdict. It must not receive the task, whose
         ``evaluation_criteria`` and ``user_scenario`` hold the expected actions
         and the user simulator's hidden instructions.
         """

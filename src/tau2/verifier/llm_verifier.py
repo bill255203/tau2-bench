@@ -336,6 +336,8 @@ class LLMVerifier(Verifier):
         proposed_message: AssistantMessage,
         trusted_event_log: list[dict] | None = None,
         tools: list[Tool] | None = None,
+        available_tool_names: list[str] | None = None,
+        previous_verifier_feedback: dict | None = None,
     ) -> VerifierVerdict:
         """Verify one proposal with bounded access to isolated read-only tools."""
         payload = {
@@ -346,6 +348,8 @@ class LLMVerifier(Verifier):
             ),
             "proposed_agent_output": _compact_message(proposed_message),
             "proposal_facts": _proposal_facts(proposed_message),
+            "available_tool_names": sorted(set(available_tool_names or [])),
+            "previous_verifier_feedback": previous_verifier_feedback,
         }
         messages: list[Message] = [
             SystemMessage(role="system", content=self.system_prompt),

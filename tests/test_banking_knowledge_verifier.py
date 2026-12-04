@@ -19,6 +19,9 @@ def test_banking_prompt_requires_independent_identity_evidence() -> None:
     assert "may still be requested and used as a lookup key" in BANKING_SYSTEM_PROMPT
     assert "Never force identity" in BANKING_SYSTEM_PROMPT
     assert "contradicted claim" in BANKING_SYSTEM_PROMPT
+    assert "MUST NOT name or recommend a tool absent" in BANKING_SYSTEM_PROMPT
+    assert "necessary refresh rather than a redundant call" in BANKING_SYSTEM_PROMPT
+    assert "previous_verifier_feedback" in BANKING_SYSTEM_PROMPT
 
 
 def test_banking_verifier_checks_private_reads_but_not_document_search() -> None:
@@ -61,10 +64,24 @@ def test_banking_verifier_uses_specialized_prompt(monkeypatch) -> None:
                 )
             ],
         ),
+        available_tool_names=[
+            "get_user_information_by_name",
+            "log_verification",
+        ],
+        previous_verifier_feedback={
+            "decision": "revise",
+            "revision_instruction": "Use the available lookup.",
+        },
     )
 
     assert verdict.decision == VerifierDecision.PASS
     assert captured["messages"][0].content == BANKING_SYSTEM_PROMPT
+    payload = json.loads(captured["messages"][1].content)
+    assert payload["available_tool_names"] == [
+        "get_user_information_by_name",
+        "log_verification",
+    ]
+    assert payload["previous_verifier_feedback"]["decision"] == "revise"
 
 
 def test_banking_context_keeps_old_identity_events(monkeypatch) -> None:

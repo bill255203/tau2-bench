@@ -1129,12 +1129,28 @@ class Orchestrator(BaseOrchestrator[AgentT, UserT, Message]):
             )
             enforcement = "non_write_tool_bypass"
         else:
+            previous_feedback = None
+            if revision_attempt > 0 and self.verifier_records:
+                previous_verdict = self.verifier_records[-1].verdict
+                previous_feedback = {
+                    "decision": previous_verdict.decision.value,
+                    "reason": previous_verdict.reason,
+                    "revision_instruction": previous_verdict.revision_instruction,
+                    "violated_rule": previous_verdict.violated_rule,
+                }
+            available_tool_names = (
+                sorted(self.environment.tools.get_tools())
+                if self.environment.tools is not None
+                else []
+            )
             verdict = self.verifier.verify(
                 policy=self.environment.get_policy(),
                 history=deepcopy(self.trajectory),
                 proposed_message=deepcopy(proposed_message),
                 trusted_event_log=build_trusted_event_log(self.trajectory),
                 tools=None,
+                available_tool_names=available_tool_names,
+                previous_verifier_feedback=previous_feedback,
             )
             enforcement = (
                 "llm_pass"

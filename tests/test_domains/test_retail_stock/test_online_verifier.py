@@ -99,6 +99,8 @@ class RecordingVerifier(Verifier):
         proposed_message: AssistantMessage,
         trusted_event_log=None,
         tools=None,
+        available_tool_names=None,
+        previous_verifier_feedback=None,
     ) -> VerifierVerdict:
         self.calls.append(
             {
@@ -107,6 +109,8 @@ class RecordingVerifier(Verifier):
                 "trusted_event_log": trusted_event_log,
                 "proposal": proposed_message,
                 "tools": tools,
+                "available_tool_names": available_tool_names,
+                "previous_verifier_feedback": previous_verifier_feedback,
             }
         )
         return VerifierVerdict(
@@ -707,6 +711,8 @@ def test_llm_verifier_input_excludes_hidden_task_fields(monkeypatch) -> None:
         "trusted_event_log",
         "proposed_agent_output",
         "proposal_facts",
+        "available_tool_names",
+        "previous_verifier_feedback",
     }
     verifier_input = "\n".join(message.content for message in captured_messages)
     assert "evaluation_criteria" not in verifier_input

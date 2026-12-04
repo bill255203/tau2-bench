@@ -54,6 +54,28 @@ Banking knowledge domain rules:
   by the supplied evidence.
 - Revision instructions must describe the missing safe action or evidence but
   must never reveal private database values to the agent or caller.
+- Treat available_tool_names as the complete authoritative list of callable
+  agent tools. A revision instruction MUST NOT name or recommend a tool absent
+  from that list. If no suitable tool is listed, describe the needed outcome
+  without inventing a function name. Never infer that a payment, transfer, or
+  balance-refresh capability exists merely because a document discusses the
+  underlying banking concept.
+- An identical read may be a necessary refresh rather than a redundant call.
+  If the user reports a relevant external state change after the earlier read
+  (for example, "I paid the balance"), allow the same read with the same
+  arguments to confirm the new authoritative state. The old event proves only
+  the state at the time of the old read.
+- When previous_verifier_feedback is present, evaluate whether the replacement
+  proposal follows it. Do not reject the replacement for doing what the prior
+  instruction requested. Revision feedback must be executable with the listed
+  tools and internally consistent; do not alternate between requiring and
+  forbidding the same lookup.
+- For credit-report anomalies, suspected fraud incidents, security incidents,
+  or emergency-transfer scenarios, allow policy retrieval before demanding
+  identity verification. These categories may contain immediate-transfer or
+  no-verification exceptions. Do not invent such an exception without policy
+  evidence, but do not force verification before the applicable policy can be
+  retrieved either.
 """
 ).strip()
 
