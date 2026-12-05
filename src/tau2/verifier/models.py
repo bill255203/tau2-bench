@@ -44,6 +44,7 @@ class VerifierRecord(BaseModel):
     verdict: VerifierVerdict
     revision_attempt: int = 0
     normalization: Optional[dict] = None
+    fallback_message: Optional[dict] = None
     enforcement: Optional[
         Literal[
             "llm_pass",
@@ -56,5 +57,6 @@ class VerifierRecord(BaseModel):
             "fail_closed_write",
             "fail_closed_unknown_tool",
             "fail_closed_high_risk_text",
+            "safe_fallback_high_risk_text",
         ]
     ] = None

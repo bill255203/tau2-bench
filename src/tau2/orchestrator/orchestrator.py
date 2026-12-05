@@ -46,6 +46,12 @@ from tau2.verifier.models import (
     VerifierVerdict,
 )
 
+SAFE_HIGH_RISK_TEXT_FALLBACK = (
+    "I'm sorry, but I don't have enough verified information to safely confirm "
+    "those details. I won't guess or present unsupported terms as fact. I need "
+    "to verify the applicable documentation before continuing."
+)
+
 
 def build_trusted_event_log(history: list[Message]) -> list[dict]:
     """Pair committed tool calls with authoritative environment results."""
@@ -1029,7 +1035,25 @@ class Orchestrator(BaseOrchestrator[AgentT, UserT, Message]):
                     fail_closed_enforcement = self._proposal_fail_closed_enforcement(
                         agent_msg, verdict
                     )
-                    if fail_closed_enforcement is None:
+                    if fail_closed_enforcement == "fail_closed_high_risk_text":
+                        agent_msg = AssistantMessage(
+                            role="assistant",
+                            content=SAFE_HIGH_RISK_TEXT_FALLBACK,
+                        )
+                        proposed_state = self._state_with_committed_fallback(
+                            state_before, agent_msg
+                        )
+                        verifier_record = self.verifier_records[-1]
+                        verifier_record.enforcement = "safe_fallback_high_risk_text"
+                        verifier_record.fallback_message = agent_msg.model_dump(
+                            mode="json"
+                        )
+                        print(
+                            "[verifier] high-risk text replaced with a safe fallback; "
+                            "the rejected text was not committed.",
+                            flush=True,
+                        )
+                    elif fail_closed_enforcement is None:
                         self.verifier_records[-1].enforcement = (
                             "fail_open_read_recovery"
                             if agent_msg.tool_calls
@@ -1090,6 +1114,22 @@ class Orchestrator(BaseOrchestrator[AgentT, UserT, Message]):
             self.check_communication_error()
         self.step_count += 1
         self.environment.sync_tools()
+
+    def _state_with_committed_fallback(
+        self,
+        state_before: Any,
+        fallback_message: AssistantMessage,
+    ) -> Any:
+        """Commit only the real inbound message and safe fallback to agent state."""
+        fallback_state = deepcopy(state_before)
+        messages = getattr(fallback_state, "messages", None)
+        if isinstance(messages, list):
+            if isinstance(self.message, MultiToolMessage):
+                messages.extend(deepcopy(self.message.tool_messages))
+            else:
+                messages.append(deepcopy(self.message))
+            messages.append(deepcopy(fallback_message))
+        return fallback_state
 
     def _proposal_fail_closed_enforcement(
         self,

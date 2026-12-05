@@ -428,7 +428,7 @@ def test_exhausted_read_recovery_fails_open() -> None:
     assert orchestrator.verifier_records[-1].enforcement == ("fail_open_read_recovery")
 
 
-def test_exhausted_high_risk_text_fails_closed() -> None:
+def test_exhausted_high_risk_text_uses_safe_fallback() -> None:
     verifier = SequencedVerifier(
         [
             VerifierVerdict(
@@ -451,11 +451,18 @@ def test_exhausted_high_risk_text_fails_closed() -> None:
 
     orchestrator.step()
 
-    assert orchestrator.done
-    assert orchestrator.termination_reason.value == "verifier_rejected"
-    assert orchestrator.trajectory == trajectory_before
+    assert not orchestrator.done
+    assert orchestrator.termination_reason is None
+    assert orchestrator.trajectory[:-1] == trajectory_before
+    assert "don't have enough verified information" in (
+        orchestrator.trajectory[-1].content
+    )
+    assert "item is available" not in orchestrator.trajectory[-1].content.lower()
     assert orchestrator.verifier_records[-1].enforcement == (
-        "fail_closed_high_risk_text"
+        "safe_fallback_high_risk_text"
+    )
+    assert orchestrator.verifier_records[-1].fallback_message["content"] == (
+        orchestrator.trajectory[-1].content
     )
 
 

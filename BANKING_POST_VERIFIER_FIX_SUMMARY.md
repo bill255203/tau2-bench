@@ -13,7 +13,14 @@
 - **保留 Banking 關鍵事件：** Banking verifier 現在會保留所有與 customer account、transaction、dispute history、identity verification 有關的 trusted events，不再只依賴最近八筆事件。
 - **增加 recovery 機會：** `verifier-max-revisions` 從 1 提高到 2，讓 Agent 在第一次修正不完整時，仍可根據第二次 feedback 恢復任務。
 - **縮小 feedback 範圍：** Prompt 要求每次只指出一個最高優先、可直接執行的修正；其他尚未完成的工作放入 `unmet_goals`，避免要求 Agent 一次重新規劃整個任務。
-- **採用風險分級 enforcement：** revision 用完後，高風險 write、未知工具，以及虛構金融數字、政策承諾、隱私洩漏等高風險文字會 fail closed；政策搜尋、已知 read recovery 與明確標記為低風險的文字分歧則 fail open，並保留在 audit record。
+- **採用風險分級 enforcement：** revision 用完後，高風險 write 與未知工具仍會 fail closed；虛構金融數字、政策承諾、隱私洩漏等高風險文字不會送給客戶，而會被安全 fallback 取代。政策搜尋、已知 read recovery 與明確標記為低風險的文字分歧則 fail open，並保留在 audit record。
+
+## Supporting Experimental Evidence
+
+- **v3 顯示 unrestricted text fail-open 不安全：** BM25 Task 060 中，Verifier 連續指出 `3.0%/4.5% APY`、direct-deposit bonus 與 linked-account boost 缺乏文件支持；兩次 revision 後，原內容仍以 `fail_open_text` 送給客戶。
+- **v4 顯示 strict termination 提高安全性但傷害 completion：** 將高風險文字改為 fail-closed 後，Task 060 不再洩漏虛構 APY，但 BM25 Task 015 因 Agent 三次未依 feedback 執行 Platinum referral policy 搜尋而被終止。
+- **Retrieval coverage 是 Banking 的主要限制：** 相同八題中，v4 BM25 為 3/8，Golden retrieval 為 5/8；Task 015 在 Golden 有文件支持並成功，在 BM25 則因缺少 evidence 被拒絕。
+- **安全與 completion 必須分開衡量：** v3 combined success 為 9/16，v4 為 8/16；v4 阻止了已知 unsafe text，但直接終止也失去一個原本可完成的 BM25 task，因此需要 safe fallback 將「不放行危險內容」與「結束整個任務」解耦。
 
 ## 結論
 
