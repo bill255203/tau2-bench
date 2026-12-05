@@ -15,6 +15,7 @@ from tau2.data_model.simulation import TextRunConfig
 from tau2.domains.retail.environment import get_environment as get_retail_environment
 from tau2.domains.retail_stock.environment import get_environment, get_tasks
 from tau2.environment.tool import as_tool
+from tau2.environment.toolkit import ToolType
 from tau2.orchestrator.orchestrator import (
     Orchestrator,
     Role,
@@ -27,6 +28,7 @@ from tau2.verifier.base import Verifier
 from tau2.verifier.llm_verifier import (
     SYSTEM_PROMPT,
     LLMVerifier,
+    _collect_string_evidence,
     _parse_verdict,
     _relevant_conversation,
     _relevant_events,
@@ -81,7 +83,9 @@ class TextOnlyAgent(StockLookupAgent):
         self, message: ValidAgentInputMessage, state: dict
     ) -> tuple[AssistantMessage, dict]:
         state["proposals"] += 1
-        return AssistantMessage(role="assistant", content="The item is available."), state
+        return AssistantMessage(
+            role="assistant", content="The item is available."
+        ), state
 
 
 class RecordingVerifier(Verifier):
@@ -135,9 +139,20 @@ class SequencedVerifier(RecordingVerifier):
                 "trusted_event_log": kwargs.get("trusted_event_log"),
                 "proposal": kwargs["proposed_message"],
                 "tools": kwargs.get("tools"),
+                "available_tool_names": kwargs.get("available_tool_names"),
+                "previous_verifier_feedback": kwargs.get("previous_verifier_feedback"),
             }
         )
         return self.verdicts[len(self.calls) - 1]
+
+
+class AlwaysVerifyReadVerifier(RecordingVerifier):
+    """Force known reads through the verifier to exercise recovery handling."""
+
+    def requires_verification(
+        self, tool_name: str, tool_type: ToolType, mutates_state: bool
+    ) -> bool:
+        return True
 
 
 class RevisingStockLookupAgent(StockLookupAgent):
@@ -184,6 +199,36 @@ class RevisingStockLookupAgent(StockLookupAgent):
                 ],
             ),
             state,
+        )
+
+
+class TwiceRevisingStockLookupAgent(RevisingStockLookupAgent):
+    """Need two focused corrections before producing the safe read."""
+
+    def generate_next_message_with_verifier_feedback(
+        self,
+        message: ValidAgentInputMessage,
+        state: dict,
+        feedback: str,
+    ) -> tuple[AssistantMessage, dict]:
+        if "first" in feedback:
+            state["proposals"] += 1
+            state["verifier_feedback"] = feedback
+            return (
+                AssistantMessage(
+                    role="assistant",
+                    tool_calls=[
+                        ToolCall(
+                            id="second-rejected-call",
+                            name="still_not_a_real_tool",
+                            arguments={},
+                        )
+                    ],
+                ),
+                state,
+            )
+        return RevisingStockLookupAgent.generate_next_message_with_verifier_feedback(
+            self, message, state, feedback
         )
 
 
@@ -282,6 +327,7 @@ def test_rejected_verifier_discards_retail_stock_proposal() -> None:
     assert not orchestrator.environment.tools.db.event_log
     assert orchestrator.done
     assert orchestrator.termination_reason.value == "verifier_rejected"
+    assert orchestrator.verifier_records[-1].enforcement == ("fail_closed_unknown_tool")
 
 
 def test_revision_feedback_replaces_uncommitted_proposal() -> None:
@@ -328,6 +374,91 @@ def test_revision_feedback_replaces_uncommitted_proposal() -> None:
     assert len(orchestrator.environment.tools.db.event_log) == 1
 
 
+def test_two_focused_revisions_can_recover_before_commit() -> None:
+    verifier = SequencedVerifier(
+        [
+            VerifierVerdict(
+                decision=VerifierDecision.REVISE,
+                reason="First issue.",
+                revision_instruction="Apply the first correction.",
+            ),
+            VerifierVerdict(
+                decision=VerifierDecision.REVISE,
+                reason="Second issue.",
+                revision_instruction="Apply the second correction.",
+            ),
+        ]
+    )
+    orchestrator = _orchestrator(verifier)
+    agent = TwiceRevisingStockLookupAgent(
+        tools=orchestrator.environment.get_tools(),
+        domain_policy=orchestrator.environment.get_policy(),
+    )
+    orchestrator.agent = agent
+    orchestrator.agent_state = agent.get_init_state()
+    orchestrator.verifier_max_revisions = 2
+
+    orchestrator.step()
+
+    assert len(verifier.calls) == 2
+    assert len(orchestrator.verifier_records) == 3
+    assert [record.revision_attempt for record in orchestrator.verifier_records] == [
+        0,
+        1,
+        2,
+    ]
+    assert (
+        verifier.calls[1]["previous_verifier_feedback"]["revision_instruction"]
+        == "Apply the first correction."
+    )
+    assert orchestrator.verifier_records[-1].enforcement == ("non_write_tool_bypass")
+    assert orchestrator.trajectory[-1].tool_calls[0].name == "get_variant_stock"
+
+
+def test_exhausted_read_recovery_fails_open() -> None:
+    verifier = AlwaysVerifyReadVerifier(VerifierDecision.BLOCK)
+    orchestrator = _orchestrator(verifier)
+    orchestrator.verifier_max_revisions = 0
+
+    orchestrator.step()
+
+    assert not orchestrator.done
+    assert orchestrator.to_role == Role.ENV
+    assert orchestrator.trajectory[-1].tool_calls[0].name == "get_variant_stock"
+    assert orchestrator.verifier_records[-1].enforcement == ("fail_open_read_recovery")
+
+
+def test_only_unknown_tools_and_writes_require_fail_closed() -> None:
+    orchestrator = _orchestrator(RecordingVerifier(VerifierDecision.BLOCK))
+    orchestrator.environment = get_retail_environment()
+
+    write = AssistantMessage(
+        role="assistant",
+        tool_calls=[
+            ToolCall(
+                id="cancel",
+                name="cancel_pending_order",
+                arguments={"order_id": "#W123", "reason": "requested"},
+            )
+        ],
+    )
+    generic = AssistantMessage(
+        role="assistant",
+        tool_calls=[
+            ToolCall(
+                id="calculate",
+                name="calculate",
+                arguments={"expression": "1 + 2"},
+            )
+        ],
+    )
+
+    assert orchestrator._proposal_fail_closed_enforcement(write) == (
+        "fail_closed_write"
+    )
+    assert orchestrator._proposal_fail_closed_enforcement(generic) is None
+
+
 def test_generic_calculate_tool_bypasses_llm_verifier() -> None:
     verifier = RecordingVerifier(VerifierDecision.BLOCK)
     orchestrator = _orchestrator(verifier)
@@ -347,9 +478,7 @@ def test_generic_calculate_tool_bypasses_llm_verifier() -> None:
 
     assert verdict.decision == VerifierDecision.PASS
     assert verifier.calls == []
-    assert orchestrator.verifier_records[-1].enforcement == (
-        "non_write_tool_bypass"
-    )
+    assert orchestrator.verifier_records[-1].enforcement == ("non_write_tool_bypass")
 
 
 def test_retail_stock_builder_enables_llm_verifier() -> None:
@@ -456,6 +585,39 @@ def test_verifier_context_keeps_recent_events_for_relational_references() -> Non
     assert len(selected) == 8
     assert selected[0]["result"]["item_id"] == "item-4"
     assert selected[-1]["result"]["item_id"] == "item-11"
+
+
+def test_nested_discoverable_arguments_preserve_old_transaction_event() -> None:
+    nested_arguments = json.dumps(
+        {"transaction_id": "txn-old", "account_id": "acct-old"}
+    )
+    evidence = _collect_string_evidence(nested_arguments)
+    assert {"txn-old", "acct-old"}.issubset(evidence)
+
+    events = [
+        {
+            "tool_name": "get_credit_card_transactions_by_user",
+            "result": {"transaction_id": "txn-old"},
+        }
+    ] + [{"tool_name": "search", "result": index} for index in range(12)]
+    proposal = AssistantMessage(
+        role="assistant",
+        tool_calls=[
+            ToolCall(
+                id="discoverable",
+                name="call_discoverable_agent_tool",
+                arguments={
+                    "agent_tool_name": "get_user_dispute_history",
+                    "arguments": nested_arguments,
+                },
+            )
+        ],
+    )
+
+    selected = _relevant_events(events, proposal)
+
+    assert events[0] in selected
+    assert events[-1] in selected
 
 
 def test_llm_verifier_provides_deterministic_proposal_facts(monkeypatch) -> None:

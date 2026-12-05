@@ -158,9 +158,7 @@ def _compact_message(message: Message) -> dict:
     return compact_message
 
 
-def _relevant_conversation(
-    history: list[Message], max_messages: int = 8
-) -> list[dict]:
+def _relevant_conversation(history: list[Message], max_messages: int = 8) -> list[dict]:
     """Return the most recent conversational evidence without tool traffic."""
     conversation = []
     for message in history:
@@ -183,8 +181,21 @@ def _collect_string_evidence(value: Any) -> set[str]:
         for nested in value:
             strings.update(_collect_string_evidence(nested))
         return strings
-    if isinstance(value, str) and len(value.strip()) >= 4:
-        return {value.strip()}
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            return set()
+        try:
+            decoded = json.loads(stripped)
+        except (json.JSONDecodeError, TypeError):
+            decoded = None
+        if isinstance(decoded, (dict, list)):
+            strings = _collect_string_evidence(decoded)
+            if len(stripped) >= 4:
+                strings.add(stripped)
+            return strings
+        if len(stripped) >= 4:
+            return {stripped}
     return set()
 
 

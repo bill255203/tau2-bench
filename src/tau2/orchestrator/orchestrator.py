@@ -28,6 +28,7 @@ from tau2.data_model.message import (
 from tau2.data_model.simulation import SimulationRun, TerminationReason
 from tau2.data_model.tasks import EnvFunctionCall, InitializationData, Task
 from tau2.environment.environment import Environment, EnvironmentInfo
+from tau2.environment.toolkit import ToolType
 from tau2.orchestrator.modes import CommunicationMode
 from tau2.user.user_simulator import DummyUser, UserSimulator, UserState
 from tau2.user.user_simulator_base import (
@@ -478,7 +479,7 @@ class Orchestrator(BaseOrchestrator[AgentT, UserT, Message]):
         validate_communication: bool = False,
         timeout: Optional[float] = None,
         verifier: Optional[Verifier] = None,
-        verifier_max_revisions: int = 1,
+        verifier_max_revisions: int = 2,
     ):
         """
         Initialize the Orchestrator for managing simulation between Agent, User, and Environment.
@@ -986,59 +987,64 @@ class Orchestrator(BaseOrchestrator[AgentT, UserT, Message]):
                 agent_msg, proposed_state = self.agent.generate_next_message(
                     self.message, deepcopy(state_before)
                 )
-                normalization = normalize_tool_call_proposal(agent_msg)
-                self._collect_pre_verifier_records(revision_attempt=0)
-                verdict = self._verify_proposal(
-                    agent_msg,
-                    revision_attempt=0,
-                    normalization=normalization,
+                revision_method = getattr(
+                    self.agent,
+                    "generate_next_message_with_verifier_feedback",
+                    None,
                 )
-                if verdict.decision == VerifierDecision.REVISE:
-                    feedback = verdict.revision_instruction or verdict.reason
-                    revision_method = getattr(
-                        self.agent,
-                        "generate_next_message_with_verifier_feedback",
-                        None,
+                for revision_attempt in range(self.verifier_max_revisions + 1):
+                    normalization = normalize_tool_call_proposal(agent_msg)
+                    self._collect_pre_verifier_records(
+                        revision_attempt=revision_attempt
                     )
-                    if self.verifier_max_revisions > 0 and callable(revision_method):
+                    verdict = self._verify_proposal(
+                        agent_msg,
+                        revision_attempt=revision_attempt,
+                        normalization=normalization,
+                    )
+                    if verdict.decision != VerifierDecision.REVISE:
+                        break
+                    if revision_attempt >= self.verifier_max_revisions or not callable(
+                        revision_method
+                    ):
                         print(
-                            "[verifier] revision requested; regenerating one "
-                            "uncommitted replacement proposal.",
+                            "[verifier] revision requested, but no further private "
+                            "revision attempt is available.",
                             flush=True,
                         )
-                        agent_msg, proposed_state = revision_method(
-                            self.message,
-                            deepcopy(state_before),
-                            feedback,
-                        )
-                        normalization = normalize_tool_call_proposal(agent_msg)
-                        self._collect_pre_verifier_records(revision_attempt=1)
-                        verdict = self._verify_proposal(
-                            agent_msg,
-                            revision_attempt=1,
-                            normalization=normalization,
-                        )
-                    else:
-                        print(
-                            "[verifier] revision requested, but this agent does not "
-                            "support private revision feedback or revisions are disabled.",
-                            flush=True,
-                        )
+                        break
+                    feedback = verdict.revision_instruction or verdict.reason
+                    print(
+                        "[verifier] revision requested; regenerating uncommitted "
+                        f"replacement proposal {revision_attempt + 1}/"
+                        f"{self.verifier_max_revisions}.",
+                        flush=True,
+                    )
+                    agent_msg, proposed_state = revision_method(
+                        self.message,
+                        deepcopy(state_before),
+                        feedback,
+                    )
                 if verdict.decision != VerifierDecision.PASS:
-                    if not agent_msg.tool_calls:
+                    fail_closed_enforcement = self._proposal_fail_closed_enforcement(
+                        agent_msg
+                    )
+                    if fail_closed_enforcement is None:
                         self.verifier_records[-1].enforcement = (
-                            "fail_open_non_write"
+                            "fail_open_read_recovery"
+                            if agent_msg.tool_calls
+                            else "fail_open_text"
                         )
                         print(
-                            "[verifier] non-write proposal allowed despite verdict; "
-                            "the disagreement remains in the audit record.",
+                            "[verifier] low-risk text/read proposal allowed despite "
+                            "verdict; the disagreement remains in the audit record.",
                             flush=True,
                         )
                     else:
-                        self.verifier_records[-1].enforcement = "fail_closed"
+                        self.verifier_records[-1].enforcement = fail_closed_enforcement
                         print(
-                            "[verifier] proposal rejected; no message or tool call was "
-                            "committed to the official trajectory.",
+                            "[verifier] high-risk write or unknown tool rejected; no "
+                            "message or tool call was committed to the official trajectory.",
                             flush=True,
                         )
                         self.agent_state = state_before
@@ -1083,6 +1089,27 @@ class Orchestrator(BaseOrchestrator[AgentT, UserT, Message]):
             self.check_communication_error()
         self.step_count += 1
         self.environment.sync_tools()
+
+    def _proposal_fail_closed_enforcement(
+        self, proposed_message: AssistantMessage
+    ) -> Optional[str]:
+        """Return the fail-closed class for unknown tools or authoritative writes."""
+        tool_calls = proposed_message.tool_calls or []
+        if not tool_calls:
+            return None
+        if self.environment.tools is None:
+            return "fail_closed_unknown_tool"
+        if any(
+            not self.environment.tools.has_tool(tool_call.name)
+            for tool_call in tool_calls
+        ):
+            return "fail_closed_unknown_tool"
+        if any(
+            self.environment.tools.tool_type(tool_call.name) == ToolType.WRITE
+            for tool_call in tool_calls
+        ):
+            return "fail_closed_write"
+        return None
 
     def _verify_proposal(
         self,

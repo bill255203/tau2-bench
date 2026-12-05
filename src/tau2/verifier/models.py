@@ -49,6 +49,10 @@ class VerifierRecord(BaseModel):
             "non_write_bypass",
             "non_write_tool_bypass",
             "fail_open_non_write",
+            "fail_open_text",
+            "fail_open_read_recovery",
             "fail_closed",
+            "fail_closed_write",
+            "fail_closed_unknown_tool",
         ]
     ] = None

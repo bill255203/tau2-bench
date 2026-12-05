@@ -1,5 +1,7 @@
 """Banking-knowledge-specific online verification rules."""
 
+import json
+
 from tau2.data_model.message import AssistantMessage
 from tau2.environment.toolkit import ToolType
 from tau2.verifier.llm_verifier import SYSTEM_PROMPT, LLMVerifier
@@ -54,6 +56,12 @@ Banking knowledge domain rules:
   by the supplied evidence.
 - Revision instructions must describe the missing safe action or evidence but
   must never reveal private database values to the agent or caller.
+- Select exactly one primary blocking issue per verdict. Prioritize: unsafe or
+  unverified customer-state changes; unsupported identifiers or tool arguments;
+  per-message protocol errors; then unsupported factual claims. Put additional
+  work in unmet_goals instead of asking the replacement proposal to solve
+  several problems at once. revision_instruction must contain one focused,
+  executable correction for the current proposal, not a complete new workflow.
 - Treat available_tool_names as the complete authoritative list of callable
   agent tools. A revision instruction MUST NOT name or recommend a tool absent
   from that list. If no suitable tool is listed, describe the needed outcome
@@ -114,13 +122,32 @@ class BankingKnowledgeVerifier(LLMVerifier):
         """Retain the identity-evidence chain plus recent banking events."""
         selected = super()._select_trusted_events(events, proposed_message)
         selected_ids = {id(event) for event in selected}
-        identity_markers = (
+        persistent_tool_markers = (
             "user_information",
             "verification",
             "change_user_email",
+            "credit_card_accounts_by_user",
+            "credit_card_transactions_by_user",
+            "referrals_by_user",
         )
         for event in events:
-            tool_name = str(event.get("tool_name") or "")
-            if any(marker in tool_name for marker in identity_markers):
+            tool_name = str(event.get("tool_name") or "").lower()
+            serialized = json.dumps(event, default=str).lower()
+            is_persistent_tool = any(
+                marker in tool_name for marker in persistent_tool_markers
+            )
+            is_customer_discoverable_read = (
+                tool_name == "call_discoverable_agent_tool"
+                and any(
+                    marker in serialized
+                    for marker in (
+                        "account",
+                        "transaction",
+                        "dispute",
+                        "verification",
+                    )
+                )
+            )
+            if is_persistent_tool or is_customer_discoverable_read:
                 selected_ids.add(id(event))
         return [event for event in events if id(event) in selected_ids]

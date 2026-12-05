@@ -605,7 +605,7 @@ class TextRunConfig(BaseRunConfig):
         int,
         Field(
             description="Maximum verifier-directed replacement proposals per agent turn.",
-            default=1,
+            default=2,
             ge=0,
         ),
     ]

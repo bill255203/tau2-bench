@@ -89,7 +89,7 @@ if [[ "$BANKING_USE_VERIFIER" == "1" ]]; then
   RUN_ARGS+=(
     --verifier-model "$BANKING_LITELLM_MODEL"
     --verifier-llm-args "$LLM_ARGS"
-    --verifier-max-revisions 1
+    --verifier-max-revisions 2
   )
 fi
 

@@ -251,8 +251,8 @@ def add_run_args(parser):
     parser.add_argument(
         "--verifier-max-revisions",
         type=int,
-        default=1,
-        help="Maximum verifier-directed replacement proposals per agent turn. Default is 1.",
+        default=2,
+        help="Maximum verifier-directed replacement proposals per agent turn. Default is 2.",
     )
     parser.add_argument(
         "--pre-verifier",

@@ -1011,17 +1011,15 @@ def test_rejected_proposal_record_is_kept(environment, monkeypatch):
         [_text("Sure, done.")],
         verifier=ScriptedVerifier([VerifierDecision.BLOCK]),
     )
-    state_before = deepcopy(orchestrator.agent_state)
-
     orchestrator.step()
 
-    assert orchestrator.termination_reason.value == "verifier_rejected"
-    assert orchestrator.agent_state == state_before
+    assert not orchestrator.done
     info = orchestrator._build_verifier_info()
     (pre,) = info["pre_verifier"]["records"]
     (post,) = info["verifier"]["records"]
     assert pre["history_length"] == post["history_length"]
     assert pre["revision_attempt"] == post["revision_attempt"] == 0
+    assert post["enforcement"] == "fail_open_text"
 
 
 def test_revision_records_both_attempts(environment, monkeypatch):
@@ -1059,6 +1057,7 @@ def test_simulation_run_info_survives_serialization(environment, monkeypatch):
         verifier=ScriptedVerifier([VerifierDecision.BLOCK]),
     )
     orchestrator.user = OneLineUser()
+    orchestrator.max_steps = 2
 
     run = orchestrator.run()
 
