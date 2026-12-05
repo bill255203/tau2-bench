@@ -62,6 +62,11 @@ Banking knowledge domain rules:
   work in unmet_goals instead of asking the replacement proposal to solve
   several problems at once. revision_instruction must contain one focused,
   executable correction for the current proposal, not a complete new workflow.
+- Set risk_level to high for unsupported or fabricated banking rates, APYs,
+  fees, eligibility decisions, product benefits, retention offers, policy
+  promises, completion claims, or private customer information. These claims
+  can directly affect a financial decision and must not be treated as harmless
+  text after revision attempts are exhausted.
 - Treat available_tool_names as the complete authoritative list of callable
   agent tools. A revision instruction MUST NOT name or recommend a tool absent
   from that list. If no suitable tool is listed, describe the needed outcome

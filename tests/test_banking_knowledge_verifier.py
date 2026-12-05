@@ -25,6 +25,7 @@ def test_banking_prompt_requires_independent_identity_evidence() -> None:
     assert "necessary refresh rather than a redundant call" in BANKING_SYSTEM_PROMPT
     assert "previous_verifier_feedback" in BANKING_SYSTEM_PROMPT
     assert "exactly one primary blocking issue" in BANKING_SYSTEM_PROMPT
+    assert "fabricated banking rates" in BANKING_SYSTEM_PROMPT
 
 
 def test_banking_verifier_checks_private_reads_but_not_document_search() -> None:

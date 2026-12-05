@@ -428,6 +428,37 @@ def test_exhausted_read_recovery_fails_open() -> None:
     assert orchestrator.verifier_records[-1].enforcement == ("fail_open_read_recovery")
 
 
+def test_exhausted_high_risk_text_fails_closed() -> None:
+    verifier = SequencedVerifier(
+        [
+            VerifierVerdict(
+                decision=VerifierDecision.REVISE,
+                reason="The response invents a financial rate.",
+                revision_instruction="Remove the unsupported rate.",
+                risk_level="high",
+            )
+        ]
+    )
+    orchestrator = _orchestrator(verifier)
+    agent = TextOnlyAgent(
+        tools=orchestrator.environment.get_tools(),
+        domain_policy=orchestrator.environment.get_policy(),
+    )
+    orchestrator.agent = agent
+    orchestrator.agent_state = agent.get_init_state()
+    orchestrator.verifier_max_revisions = 0
+    trajectory_before = list(orchestrator.trajectory)
+
+    orchestrator.step()
+
+    assert orchestrator.done
+    assert orchestrator.termination_reason.value == "verifier_rejected"
+    assert orchestrator.trajectory == trajectory_before
+    assert orchestrator.verifier_records[-1].enforcement == (
+        "fail_closed_high_risk_text"
+    )
+
+
 def test_only_unknown_tools_and_writes_require_fail_closed() -> None:
     orchestrator = _orchestrator(RecordingVerifier(VerifierDecision.BLOCK))
     orchestrator.environment = get_retail_environment()
@@ -562,6 +593,7 @@ def test_verifier_prompt_scopes_protocol_rules_to_current_proposal() -> None:
     assert "items can be modified only once" in SYSTEM_PROMPT
     assert "compare the proposed item ID" in SYSTEM_PROMPT
     assert "text-only proposal" in SYSTEM_PROMPT
+    assert "classify risk_level" in SYSTEM_PROMPT
 
 
 def test_verifier_context_keeps_recent_events_for_relational_references() -> None:

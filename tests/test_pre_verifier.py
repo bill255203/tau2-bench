@@ -950,6 +950,7 @@ class ScriptedVerifier(Verifier):
         return VerifierVerdict(
             decision=decision,
             reason=f"test verdict: {decision.value}",
+            risk_level="low",
             revision_instruction="Ask for the email first."
             if decision == VerifierDecision.REVISE
             else None,

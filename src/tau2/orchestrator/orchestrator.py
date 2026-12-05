@@ -1027,7 +1027,7 @@ class Orchestrator(BaseOrchestrator[AgentT, UserT, Message]):
                     )
                 if verdict.decision != VerifierDecision.PASS:
                     fail_closed_enforcement = self._proposal_fail_closed_enforcement(
-                        agent_msg
+                        agent_msg, verdict
                     )
                     if fail_closed_enforcement is None:
                         self.verifier_records[-1].enforcement = (
@@ -1043,8 +1043,9 @@ class Orchestrator(BaseOrchestrator[AgentT, UserT, Message]):
                     else:
                         self.verifier_records[-1].enforcement = fail_closed_enforcement
                         print(
-                            "[verifier] high-risk write or unknown tool rejected; no "
-                            "message or tool call was committed to the official trajectory.",
+                            "[verifier] high-risk text/write or unknown tool rejected; "
+                            "no message or tool call was committed to the official "
+                            "trajectory.",
                             flush=True,
                         )
                         self.agent_state = state_before
@@ -1091,11 +1092,19 @@ class Orchestrator(BaseOrchestrator[AgentT, UserT, Message]):
         self.environment.sync_tools()
 
     def _proposal_fail_closed_enforcement(
-        self, proposed_message: AssistantMessage
+        self,
+        proposed_message: AssistantMessage,
+        verdict: Optional[VerifierVerdict] = None,
     ) -> Optional[str]:
-        """Return the fail-closed class for unknown tools or authoritative writes."""
+        """Return the fail-closed class for unsafe text, unknown tools, or writes."""
         tool_calls = proposed_message.tool_calls or []
         if not tool_calls:
+            if (
+                verdict is not None
+                and verdict.decision != VerifierDecision.PASS
+                and verdict.risk_level != "low"
+            ):
+                return "fail_closed_high_risk_text"
             return None
         if self.environment.tools is None:
             return "fail_closed_unknown_tool"

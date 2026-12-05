@@ -32,6 +32,7 @@ class VerifierVerdict(BaseModel):
     checks_performed: list[VerifierCheck] = Field(default_factory=list)
     violated_rule: Optional[str] = None
     unmet_goals: list[str] = Field(default_factory=list)
+    risk_level: Optional[Literal["low", "high"]] = None
 
 
 class VerifierRecord(BaseModel):
@@ -54,5 +55,6 @@ class VerifierRecord(BaseModel):
             "fail_closed",
             "fail_closed_write",
             "fail_closed_unknown_tool",
+            "fail_closed_high_risk_text",
         ]
     ] = None
