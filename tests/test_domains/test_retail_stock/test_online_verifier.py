@@ -693,15 +693,15 @@ def test_llm_verifier_provides_deterministic_proposal_facts(monkeypatch) -> None
     }
 
 
-def test_verifier_context_keeps_only_recent_conversation() -> None:
+def test_verifier_context_keeps_full_conversation() -> None:
     history = [
         UserMessage(role="user", content=f"message-{index}") for index in range(12)
     ]
 
     conversation = _relevant_conversation(history)
 
-    assert len(conversation) == 8
-    assert conversation[0]["content"] == "message-4"
+    assert len(conversation) == 12
+    assert conversation[0]["content"] == "message-0"
     assert conversation[-1]["content"] == "message-11"
 
 

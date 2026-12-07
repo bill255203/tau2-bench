@@ -167,15 +167,15 @@ def _compact_message(message: Message) -> dict:
     return compact_message
 
 
-def _relevant_conversation(history: list[Message], max_messages: int = 8) -> list[dict]:
-    """Return the most recent conversational evidence without tool traffic."""
+def _relevant_conversation(history: list[Message]) -> list[dict]:
+    """Return all conversational evidence without tool traffic."""
     conversation = []
     for message in history:
         if isinstance(message, (ToolMessage, MultiToolMessage)):
             continue
         if message.content:
             conversation.append({"role": message.role, "content": message.content})
-    return conversation[-max_messages:]
+    return conversation
 
 
 def _collect_string_evidence(value: Any) -> set[str]:
